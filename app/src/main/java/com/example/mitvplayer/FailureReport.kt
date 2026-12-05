@@ -102,6 +102,25 @@ object FailureReport {
         }, "aviso-entrada").start()
     }
 
+    /**
+     * Entró, pero el servidor no mandó canales, películas ni series (ni probando otras identificaciones y los otros
+     * servidores). Lleva lo que contestó el servidor, para saber qué pasa. Nunca la contraseña.
+     */
+    fun noContent(context: Context, user: String, lines: List<String>) {
+        if (!enabled(context)) return
+        val app = context.applicationContext
+        Thread({
+            sendBlocking(
+                app,
+                key = "sin-contenido:$user",
+                title = "Red Max Plus · entró sin contenido: ${user.ifBlank { "—" }}",
+                lines = lines,
+                priority = 4,
+                tags = listOf("tv")
+            )
+        }, "aviso-sin-contenido").start()
+    }
+
     private fun sendBlocking(
         context: Context,
         key: String,

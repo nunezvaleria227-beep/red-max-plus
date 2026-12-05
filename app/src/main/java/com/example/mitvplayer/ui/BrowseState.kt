@@ -69,7 +69,9 @@ class BrowseState<T : Item>(
     /** Verdadero con el perfil Niños puesto: solo se ve lo de las categorías infantiles. Puede leer estado de Compose. */
     private val kidsOnly: (() -> Boolean)? = null,
     /** ¿Esta categoría entra en el perfil Niños? */
-    private val kidsAllows: ((Category) -> Boolean)? = null
+    private val kidsAllows: ((Category) -> Boolean)? = null,
+    /** Antes de volver a pedir la lista con Reintentar (para que se busque de nuevo cómo sí llega contenido). */
+    private val beforeRetry: (() -> Unit)? = null
 ) {
     var catalog by mutableStateOf<Catalog<T>?>(null)
         private set
@@ -388,8 +390,16 @@ class BrowseState<T : Item>(
     }
 
     fun retry() {
-        if (!loading) scope.launch { loadNow(force = catalog == null) }
+        if (loading || refreshing) return
+        beforeRetry?.invoke()
+        // Llegó vacía: se vuelve a pedir todo al servidor, con el aviso de "Cargando…" mientras tanto.
+        if (catalog?.items?.isEmpty() == true) catalog = null
+        scope.launch { loadNow(force = true) }
     }
+
+    /** Ya llegó la lista y no trae nada (no es que falte cargar ni que haya un error). */
+    val arrivedEmpty: Boolean
+        get() = catalog?.items?.isEmpty() == true
 
     fun reset() {
         generation++

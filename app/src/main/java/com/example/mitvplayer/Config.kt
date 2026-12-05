@@ -22,6 +22,12 @@ object Config {
     const val DEFAULT_USER_AGENT: String = "RedMaxPlus/1.0 (Linux; Android)"
 
     /**
+     * Identificación con la que este servidor sí manda canales, películas y series a las cuentas (la de Facst Play
+     * TV, con el mismo servidor). Si la app entra pero no llega contenido con la suya, es la primera que se prueba.
+     */
+    const val CONTENT_USER_AGENT: String = "FacstPlayTV/1.0 (Linux; Android)"
+
+    /**
      * User-Agent que usan las peticiones a la API y el reproductor.
      *
      * Algunos servidores solo dejan pasar a ciertos reproductores y rechazan al resto con

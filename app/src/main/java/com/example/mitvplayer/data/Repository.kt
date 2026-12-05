@@ -81,6 +81,8 @@ class Repository(
         credentials = normalized
         account = info
         library = Library(appContext.getSharedPreferences(LIBRARY_FILE, Context.MODE_PRIVATE), normalized.username)
+        contentSeen = false
+        setupVersion++
         clearMemory()
         if (remember) session.save(normalized) else session.clear()
         return info
@@ -158,6 +160,8 @@ class Repository(
         credentials = null
         account = null
         library = null
+        contentSeen = false
+        setupVersion++
         clearMemory()
         session.clear()
     }
@@ -225,6 +229,8 @@ class Repository(
         writeStored: (File, List<T>) -> Unit,
         onProgress: (String) -> Unit
     ): Catalog<T> = withContext(Dispatchers.IO) {
+        // Antes que nada: si mientras tanto otra sección cambia la identificación o el servidor, esta lo nota.
+        val setup = setupVersion
         val c = creds()
         val key = cacheKey(c)
         val stored = File(cacheDir, "${kind.cacheName}_$key.bin")
@@ -261,6 +267,38 @@ class Repository(
             }
         }
 
+        // Entró, pero el servidor no manda nada (o rechaza las listas): se busca la identificación o el servidor con
+        // los que sí llega contenido y se vuelve a pedir. Si todas las secciones llegan vacías, se intenta una sola vez.
+        val first = try {
+            downloadCatalog(c, kind, parse, writeStored, onProgress, started)
+        } catch (e: AccessDeniedException) {
+            if (recoverContent(kind, setup, manual = force)) null else throw e
+        }
+        val catalog = when {
+            first == null -> null
+            first.items.isNotEmpty() -> first
+            recoverContent(kind, setup, manual = force) -> null
+            else -> first
+        } ?: run {
+            onProgress("Conectando de otra forma…")
+            downloadCatalog(creds(), kind, parse, writeStored, onProgress, System.nanoTime())
+        }
+        if (catalog.items.isNotEmpty()) contentSeen = true
+        catalog
+    }
+
+    /** Pide al servidor las categorías y la lista completa de una sección, y guarda la copia en el equipo. */
+    private fun <T : Item> downloadCatalog(
+        c: Credentials,
+        kind: Kind,
+        parse: (File, String) -> List<T>,
+        writeStored: (File, List<T>) -> Unit,
+        onProgress: (String) -> Unit,
+        started: Long
+    ): Catalog<T> {
+        val key = cacheKey(c)
+        val stored = File(cacheDir, "${kind.cacheName}_$key.bin")
+        val categoriesFile = File(cacheDir, "${kind.cacheName}_categories_$key.json")
         onProgress("Conectando con el servidor…")
         val categories = api.categories(c, kind.categoriesAction)
         saveCategories(categoriesFile, categories)
@@ -283,11 +321,138 @@ class Repository(
                     "lectura e índices ${PerfLog.ms(afterDownload)} ms, ${items.size} elementos"
             }
             removeOldCopies(kind, key)
-            catalog
+            return catalog
         } finally {
             download.delete()
         }
     }
+
+    // ----------------------------------------------- cuando no llega contenido
+
+    /** Una sola búsqueda a la vez para las tres secciones (se cargan juntas al entrar). */
+    private val rescueLock = Mutex()
+
+    /** Cambia cada vez que se entra o que la búsqueda cambia la identificación o el servidor. */
+    @Volatile
+    private var setupVersion = 0
+
+    /** Con la identificación y el servidor actuales ya llegó contenido: una sección vacía de verdad no tiene nada. */
+    @Volatile
+    private var contentSeen = false
+
+    /**
+     * La sección llegó vacía (o el servidor rechazó la lista). Si con la identificación y el servidor actuales no
+     * llega nada en ninguna sección, se prueban otras identificaciones (primero la de Facst Play TV) y los otros
+     * servidores de la app, y se queda la primera con la que sí llega contenido.
+     * true = se cambió algo (o ya lo cambió otra sección): hay que volver a pedir la lista.
+     */
+    private suspend fun recoverContent(kind: Kind, seenVersion: Int, manual: Boolean): Boolean = rescueLock.withLock {
+        if (setupVersion != seenVersion) return@withLock true
+        if (contentSeen) return@withLock false
+        val c = credentials ?: return@withLock false
+        val current = Config.userAgent
+        val setupKey = "${c.server}|${c.username}|$current"
+        // Si hace poco se buscó sin suerte, no se repite cada vez que se abre la app (sí al pulsar Reintentar).
+        val failedAt = if (networkPrefs.getString(KEY_RESCUE_FAILED, null) == setupKey) networkPrefs.getLong(KEY_RESCUE_FAILED_AT, 0L) else 0L
+        if (!manual && System.currentTimeMillis() - failedAt < RESCUE_RETRY_MS) return@withLock false
+        withContext(Dispatchers.IO) { searchContentSetup(kind, c, current, setupKey) }
+    }
+
+    private fun searchContentSetup(kind: Kind, c: Credentials, current: String, setupKey: String): Boolean {
+        // ¿De verdad no llega nada? (puede que solo esta sección esté vacía y las otras sigan descargando)
+        val now = try {
+            if (api.hasContent(c, current)) "con contenido" else "vacío"
+        } catch (e: AccessDeniedException) {
+            "rechazó (${e.code})"
+        } catch (e: Exception) {
+            return false // sin internet o el servidor no contestó: no es cosa de la identificación
+        }
+        if (now == "con contenido") {
+            contentSeen = true
+            return false
+        }
+        if (now != "vacío") {
+            // Rechazó las listas: si es porque la cuenta ya no sirve (se venció mientras tanto), probar otras formas
+            // solo sumaría intentos fallidos, y con muchos el servidor bloquea el internet del cliente.
+            val accountOk = try {
+                api.login(c)
+                true
+            } catch (e: Exception) {
+                false
+            }
+            if (!accountOk) return false
+        }
+        val tried = arrayListOf("${hostOf(c.server)} · ${agentName(current)} (la que usaba): $now")
+        for ((server, agent) in contentCandidates(c, current)) {
+            if (credentials?.username != c.username) return false // se cerró la sesión mientras tanto
+            val test = c.copy(server = server)
+            val outcome = try {
+                if (api.hasContent(test, agent)) null else "vacío"
+            } catch (e: AccessDeniedException) {
+                "rechazó (${e.code})"
+            } catch (e: Exception) {
+                "sin respuesta"
+            }
+            if (outcome == null) {
+                Config.userAgent = agent
+                networkPrefs.edit().putString(KEY_USER_AGENT, agent).remove(KEY_RESCUE_FAILED).apply()
+                if (test.server != c.server) credentials = test
+                contentSeen = true
+                setupVersion++
+                PerfLog.log { "sin contenido con ${agentName(current)}: llega con ${agentName(agent)} en ${hostOf(server)}" }
+                com.example.mitvplayer.QaProbe.log(
+                    "RESCATE ${kind.name}: llega contenido con ${agentName(agent)} en ${hostOf(server)} (antes ${agentName(current)})"
+                )
+                return true
+            }
+            tried += "${hostOf(server)} · ${agentName(agent)}: $outcome"
+        }
+        networkPrefs.edit()
+            .putString(KEY_RESCUE_FAILED, setupKey)
+            .putLong(KEY_RESCUE_FAILED_AT, System.currentTimeMillis())
+            .apply()
+        com.example.mitvplayer.QaProbe.log("RESCATE ${kind.name}: sin contenido después de ${tried.size} intentos")
+        reportNoContent(c, current, tried)
+        return false
+    }
+
+    /**
+     * Qué probar: el mismo servidor con otras identificaciones (la de Facst Play TV primero) y después los otros
+     * servidores de la app con las identificaciones más probables.
+     */
+    private fun contentCandidates(c: Credentials, current: String): List<Pair<String, String>> {
+        val agents = (listOf(Config.CONTENT_USER_AGENT, Config.DEFAULT_USER_AGENT) + Config.userAgentOptions()).distinct()
+        val servers = (listOf(c.server, Config.PORTAL_URL) + Config.BACKUP_URLS)
+            .mapNotNull { raw -> raw.trim().takeIf { it.isNotEmpty() }?.let { runCatching { api.normalizeServer(it) }.getOrNull() } }
+            .distinct()
+        val out = LinkedHashSet<Pair<String, String>>()
+        agents.filter { it != current }.forEach { out += c.server to it }
+        for (server in servers.drop(1)) {
+            (listOf(current) + agents.take(2)).distinct().forEach { out += server to it }
+        }
+        return out.toList()
+    }
+
+    /** Aviso al celular del dueño con lo que contestó el servidor (sin la contraseña). */
+    private fun reportNoContent(c: Credentials, agent: String, tried: List<String>) {
+        val lines = ArrayList<String>()
+        lines += "Entró, pero no llegaron canales, películas ni series."
+        lines += "Servidor: ${hostOf(c.server)} · Identificación: $agent"
+        lines += "En vivo: " + api.describeAnswer(c, Kind.LIVE.categoriesAction, agent)
+        lines += "Películas: " + api.describeAnswer(c, Kind.MOVIES.categoriesAction, agent)
+        lines += "Lo que se probó:"
+        tried.forEach { lines += "• $it" }
+        com.example.mitvplayer.FailureReport.noContent(appContext, c.username, lines)
+    }
+
+    /** Al pulsar Reintentar: se vuelve a buscar aunque hace poco no se haya encontrado nada. */
+    fun forgetContentSearch() {
+        networkPrefs.edit().remove(KEY_RESCUE_FAILED).remove(KEY_RESCUE_FAILED_AT).apply()
+    }
+
+    private fun hostOf(server: String): String = server.substringAfter("://").trimEnd('/')
+
+    private fun agentName(agent: String): String = agent.substringBefore(' ').ifBlank { agent }
 
     /** Borra listas guardadas de otros servidores o cuentas, y las de versiones anteriores de la app. */
     private fun removeOldCopies(kind: Kind, key: String) {
@@ -530,6 +695,13 @@ class Repository(
         const val LIBRARY_FILE = "library"
         const val NETWORK_FILE = "network"
         const val KEY_USER_AGENT = "user_agent"
+
+        /** Búsqueda de "cómo sí llega contenido" que no encontró nada: con qué servidor, cuenta e identificación, y cuándo. */
+        const val KEY_RESCUE_FAILED = "rescate_sin_contenido"
+        const val KEY_RESCUE_FAILED_AT = "rescate_sin_contenido_hora"
+
+        /** Después de una búsqueda sin suerte, al abrir la app no se repite hasta pasadas estas horas. */
+        const val RESCUE_RETRY_MS = 6L * 60 * 60 * 1000
         const val CACHE_MAX_AGE_MS = 12L * 60 * 60 * 1000
         const val EPG_MAX_AGE_MS = 5L * 60 * 1000
         const val TABLE_MAX_AGE_MS = 15L * 60 * 1000

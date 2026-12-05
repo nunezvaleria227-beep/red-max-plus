@@ -126,6 +126,10 @@ fun <T : Item> sectionMenu(
     return entries
 }
 
+/** Cuando el servidor no manda nada en una sección (la app entró bien). */
+const val NO_CONTENT_MESSAGE = "El servidor no mandó nada en esta sección para tu cuenta.\n" +
+    "Pulsa Reintentar: la app lo vuelve a pedir y prueba otras formas de conectarse."
+
 /** Mensaje de carga / error / vacío común a las pantallas de una sección. */
 @Composable
 fun <T : Item> SectionStatus(
@@ -139,6 +143,7 @@ fun <T : Item> SectionStatus(
         state.catalog == null -> CenterLoading(
             text = state.progress ?: "Cargando la lista completa…\nLa primera vez puede tardar un poco."
         )
+        state.arrivedEmpty -> ErrorWithRetry(message = NO_CONTENT_MESSAGE, onRetry = { state.retry() })
         state.items.isEmpty() -> CenterMessage(emptyText)
         else -> content()
     }

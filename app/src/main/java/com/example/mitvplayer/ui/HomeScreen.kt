@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -557,14 +558,23 @@ private fun Hero(
             } else {
                 Text("Bienvenido a", color = TextSecondary, fontSize = 14.sp)
                 AppLogo(Modifier.height(64.dp))
+                val noContent = vm.noContent
                 Text(
-                    text = if (vm.movies.loading) "Preparando tu lista… (solo tarda la primera vez)"
-                    else "TV en vivo, películas y series en un solo lugar.",
+                    text = when {
+                        vm.movies.loading -> "Preparando tu lista… (solo tarda la primera vez)"
+                        noContent -> "El servidor no mandó canales, películas ni series para tu cuenta.\n" +
+                            "Pulsa Reintentar: la app lo vuelve a pedir y prueba otras formas de conectarse."
+                        else -> "TV en vivo, películas y series en un solo lugar."
+                    },
                     color = TextSecondary,
                     fontSize = 12.sp
                 )
                 Row(Modifier.padding(top = 6.dp)) {
-                    HeroPrimaryButton("Ver TV en vivo", Icons.Filled.PlayArrow, onLive, Modifier.focusRequester(playRequester))
+                    if (noContent) {
+                        HeroPrimaryButton("Reintentar", Icons.Filled.Refresh, { vm.retryContent() }, Modifier.focusRequester(playRequester))
+                    } else {
+                        HeroPrimaryButton("Ver TV en vivo", Icons.Filled.PlayArrow, onLive, Modifier.focusRequester(playRequester))
+                    }
                 }
             }
         }

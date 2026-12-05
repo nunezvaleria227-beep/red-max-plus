@@ -42,6 +42,12 @@ DATA = {}       # acción -> bytes JSON completos
 ITEMS = {}      # acción -> lista de dicts (para filtrar por categoría)
 PER_CAT = {}    # (acción, categoría) -> bytes
 
+# Si tiene texto, las listas (categorías y contenido) solo llegan a la identificación (User-Agent) que lo contenga;
+# a las demás se les contesta una lista vacía, aunque el usuario y la contraseña sirvan (/__solo_ua?ua=...).
+CONTENT_UA = ""
+CONTENT_ACTIONS = ("get_live_categories", "get_vod_categories", "get_series_categories",
+                   "get_live_streams", "get_vod_streams", "get_series")
+
 
 # --------------------------------------------------------------------------- datos
 
@@ -272,7 +278,8 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):
-        line = f"{time.strftime('%H:%M:%S')} {self.command} {self.path[:160]}"
+        agent = (self.headers.get("User-Agent") or "-").split(" ")[0] if self.path.startswith("/player_api.php") else ""
+        line = f"{time.strftime('%H:%M:%S')} {self.command} {self.path[:160]}" + (f" [{agent}]" if agent else "")
         with LOG_LOCK:
             LOG.append(line)
             if len(LOG) > 20000:
@@ -359,6 +366,10 @@ class Handler(BaseHTTPRequestHandler):
         path = url.path
         if path == "/player_api.php":
             return self.api(q)
+        if path == "/__solo_ua":
+            global CONTENT_UA
+            CONTENT_UA = q.get("ua", "")
+            return self.send_bytes(f"solo_ua={CONTENT_UA}".encode(), "text/plain")
         if path == "/__expire" or path == "/__activate":
             acc = ACCOUNTS.get(q.get("user", ""))
             if acc is None:
@@ -420,6 +431,8 @@ class Handler(BaseHTTPRequestHandler):
                                 "rtmp_port": "8000", "timezone": "America/Mexico_City",
                                 "timestamp_now": int(time.time()), "time_now": time.strftime("%Y-%m-%d %H:%M:%S")},
             })
+        if CONTENT_UA and action in CONTENT_ACTIONS and CONTENT_UA not in (self.headers.get("User-Agent") or ""):
+            return self.send_json([])
         if action in ("get_live_categories", "get_vod_categories", "get_series_categories"):
             return self.send_bytes(DATA[action], "application/json")
         if action in ("get_live_streams", "get_vod_streams", "get_series"):

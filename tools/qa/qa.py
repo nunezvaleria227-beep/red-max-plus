@@ -352,6 +352,9 @@ def prepare():
 
 @step("iniciar sesión")
 def login():
+    # Como si el servidor no le mandara contenido a la identificación de la app (pero sí la dejara entrar): solo
+    # "okhttp" recibe listas. La app debe darse cuenta sola y quedarse con una identificación con la que sí llegan.
+    log("INFO", "Servidor de prueba: solo manda listas a la identificación okhttp (" + mock("/__solo_ua?ua=okhttp") + ")")
     nodes = []
     for _ in range(12):
         nodes = dump()
@@ -407,6 +410,12 @@ def wait_catalogs():
         time.sleep(2)
     if len(got) < 3:
         log("AVISO", f"Solo cargaron {sorted(got)} en 4 minutos")
+    empty = [k for k, msg in got.items() if re.match(r"CATALOGO \w+ 0 elementos", msg)]
+    rescue = [msg for _, msg in qa_lines(0) if msg.startswith("RESCATE")]
+    log("OK" if len(got) == 3 and not empty and rescue else "FALLO",
+        "Sin contenido con su identificación: " + ("; ".join(rescue)[:300] if rescue else "la app NO buscó otra") +
+        (f"; listas vacías: {empty}" if empty else "; las tres listas llegaron con contenido"))
+    log("INFO", "Servidor de prueba: listas para cualquier identificación otra vez (" + mock("/__solo_ua") + ")")
     for line in adb("logcat", "-d", "-s", "UPTV:D", timeout=30).splitlines():
         if "lista " in line:
             log("INFO", "Medición interna: " + line[line.find("lista "):][:220])
@@ -679,6 +688,58 @@ def demo_expiry():
     log("OK" if asked <= 8 else "FALLO", f"Vencida viendo: no se queda reintentando ({asked} pedidos al servidor)")
 
 
+@step("el servidor no manda contenido")
+def no_content():
+    """Entra, pero el servidor no manda listas con ninguna identificación: aviso con Reintentar, y al volver
+    el contenido, Reintentar lo trae sin salir de la app."""
+    sh(f"am force-stop {PKG}")
+    sh(f"pm clear {PKG}")
+    sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    mock("/__activate?user=demo")
+    mock("/__solo_ua?ua=nadie")
+    t0 = now_dev()
+    start_app()
+    wait_qa(r"^NAV Login", t0, timeout=40)
+    time.sleep(2.5)
+    t0 = now_dev()
+    if not enter_credentials("demo", "demo"):
+        log("FALLO", "Sin contenido: no encontré los campos de entrada")
+        return
+    t, _ = wait_qa(r"^NAV Home", t0, timeout=60)
+    if not t:
+        log("FALLO", "Sin contenido: no entró: " + " | ".join(texts(dump())[:10]))
+        return
+    t_gave_up, msg = wait_qa(r"^RESCATE .*sin contenido", t0, timeout=90)
+    time.sleep(4)
+    shot("sin_contenido_inicio")
+    on = texts(dump())
+    warned = any("no mandó" in x for x in on)
+    log("OK" if t_gave_up and warned else "FALLO",
+        f"Sin contenido: {msg or 'la app no terminó de buscar'}; aviso en el inicio: {'sí' if warned else 'NO'}; "
+        f"en pantalla: " + " | ".join(on[:8])[:240])
+    # Vuelve el contenido y el cliente pulsa Reintentar.
+    mock("/__solo_ua")
+    nodes = dump()
+    button = find(nodes, ["Reintentar"], exact=True)
+    t1 = now_dev()
+    if button:
+        tap_node(button, 0.5)
+    else:
+        keys(OK, wait=0.5)
+    got = {}
+    end = time.time() + 120
+    while time.time() < end and len(got) < 3:
+        for _, line in qa_lines(t1):
+            m = re.match(r"CATALOGO (LIVE|MOVIES|SERIES) (\d+) elementos", line)
+            if m:
+                got[m.group(1)] = int(m.group(2))
+        time.sleep(2)
+    time.sleep(3)
+    shot("sin_contenido_reintentar")
+    ok = len(got) == 3 and all(n > 0 for n in got.values())
+    log("OK" if ok else "FALLO", f"Reintentar después de que vuelve el contenido: {got or 'no volvió a pedir las listas'}")
+
+
 def final():
     lines = qa_lines(0)
     with open(os.path.join(OUT, "qa-marcas.txt"), "w") as f:
@@ -714,6 +775,7 @@ def main():
         reopen()
         memory()
         demo_expiry()
+        no_content()
     final()
 
 

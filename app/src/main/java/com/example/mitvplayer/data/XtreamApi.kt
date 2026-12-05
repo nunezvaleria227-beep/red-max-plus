@@ -121,11 +121,93 @@ class XtreamApi(private val client: OkHttpClient) {
 
     // -------------------------------------------------------------- categorías
 
-    fun categories(c: Credentials, action: String): List<Category> =
-        parseArray(get(apiUrl(c, action))).mapObjects { o ->
+    /** Con [agent] se pide con esa identificación en vez de la actual (para probar sin cambiarla). */
+    fun categories(c: Credentials, action: String, agent: String? = null, quick: Boolean = false): List<Category> =
+        parseArray(get(apiUrl(c, action), quick = quick, agent = agent)).mapObjects { o ->
             val id = o.str("category_id") ?: return@mapObjects null
             Category(id = id, name = o.str("category_name") ?: id)
         }
+
+    // -------------------------------------------------- ¿llega contenido?
+
+    /**
+     * ¿El servidor le manda canales, películas o series a esta cuenta con esta identificación? Pide poquito: las
+     * categorías de cada sección y, de las primeras, solo el principio de su lista. true = sí; false = contestó
+     * pero sin nada. Si no contesta o rechaza la petición (401/403), lanza la excepción.
+     */
+    fun hasContent(c: Credentials, agent: String): Boolean {
+        var anyCategory = false
+        for (kind in Kind.values()) {
+            val categories = categories(c, kind.categoriesAction, agent = agent, quick = true)
+            anyCategory = anyCategory || categories.isNotEmpty()
+            for (category in categories.take(2)) {
+                if (listHasItems(apiUrl(c, kind.streamsAction, mapOf("category_id" to category.id)), agent)) return true
+            }
+        }
+        // Hay servidores que no mandan categorías pero sí la lista completa.
+        return !anyCategory && listHasItems(apiUrl(c, Kind.LIVE.streamsAction), agent)
+    }
+
+    /** Lee solo el principio de la respuesta: ¿es una lista con al menos un elemento? */
+    private fun listHasItems(url: HttpUrl, agent: String): Boolean {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", agent)
+            .header("Accept", "application/json")
+            .build()
+        quickClient.newCall(request).execute().use { response ->
+            if (response.code == 401 || response.code == 403) throw AccessDeniedException(response.code)
+            if (!response.isSuccessful) throw IOException("El servidor respondió con error ${response.code}")
+            val input = response.body?.byteStream() ?: return false
+            val head = StringBuilder()
+            val buffer = ByteArray(1024)
+            while (head.length < 8192) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                head.append(String(buffer, 0, n, Charsets.UTF_8))
+                val text = head.trimStart('﻿', ' ', '\n', '\r', '\t')
+                if (text.isEmpty()) continue
+                if (text[0] != '[') return false
+                val rest = text.substring(1).trimStart()
+                if (rest.isNotEmpty()) return rest[0] == '{'
+            }
+            return false
+        }
+    }
+
+    /**
+     * Qué contestó el servidor a una petición, para el aviso de fallas: código, tipo, tamaño y el principio del
+     * texto. Nunca lleva la contraseña ni el usuario (si el servidor los repite, se tapan).
+     */
+    fun describeAnswer(c: Credentials, action: String, agent: String): String = try {
+        val request = Request.Builder()
+            .url(apiUrl(c, action))
+            .header("User-Agent", agent)
+            .header("Accept", "application/json")
+            .build()
+        quickClient.newCall(request).execute().use { response ->
+            val body = response.body
+            val type = body?.contentType()?.let { "${it.type}/${it.subtype}" } ?: "sin tipo"
+            val bytes = ByteArray(240)
+            var read = 0
+            body?.byteStream()?.let { input ->
+                while (read < bytes.size) {
+                    val n = input.read(bytes, read, bytes.size - read)
+                    if (n < 0) break
+                    read += n
+                }
+            }
+            var head = String(bytes, 0, read, Charsets.UTF_8)
+            for (secret in listOf(c.password, c.username)) {
+                if (secret.length >= 3) head = head.replace(secret, "•••")
+            }
+            head = head.replace(Regex("\\s+"), " ").trim().take(110)
+            val size = body?.contentLength()?.takeIf { it >= 0 }?.let { "$it bytes" } ?: "tamaño ?"
+            "HTTP ${response.code} · $type · $size · «$head»"
+        }
+    } catch (e: Exception) {
+        "sin respuesta (${e.javaClass.simpleName})"
+    }
 
     // ------------------------------------------------------- listas completas
 
@@ -410,10 +492,10 @@ class XtreamApi(private val client: OkHttpClient) {
             .build()
     }
 
-    private fun get(url: HttpUrl, quick: Boolean = false): String {
+    private fun get(url: HttpUrl, quick: Boolean = false, agent: String? = null): String {
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", Config.USER_AGENT)
+            .header("User-Agent", agent ?: Config.USER_AGENT)
             .header("Accept", "application/json")
             .build()
         (if (quick) quickClient else client).newCall(request).execute().use { response ->
