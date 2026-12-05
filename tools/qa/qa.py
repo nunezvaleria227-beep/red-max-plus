@@ -728,11 +728,18 @@ def no_content():
         keys(OK, wait=0.5)
     got = {}
     end = time.time() + 120
+    nudged = False
     while time.time() < end and len(got) < 3:
         for _, line in qa_lines(t1):
             m = re.match(r"CATALOGO (LIVE|MOVIES|SERIES) (\d+) elementos", line)
             if m:
                 got[m.group(1)] = int(m.group(2))
+        if not got and not nudged and time.time() > end - 105:
+            # El toque no llegó al botón: se llega con el control remoto.
+            nudged = True
+            log("INFO", "Sin contenido: el toque no pidió las listas; pruebo con ▼ y OK")
+            keys(DOWN, wait=0.6)
+            keys(OK, wait=0.5)
         time.sleep(2)
     time.sleep(3)
     shot("sin_contenido_reintentar")

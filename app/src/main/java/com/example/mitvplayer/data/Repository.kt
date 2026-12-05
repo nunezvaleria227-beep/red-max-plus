@@ -340,6 +340,13 @@ class Repository(
     @Volatile
     private var contentSeen = false
 
+    /** Sube con cada Reintentar: en cada vuelta se busca una sola vez (las tres secciones llegan vacías por lo mismo). */
+    @Volatile
+    private var searchRound = 0
+
+    /** Con qué servidor, cuenta e identificación (y en qué vuelta) se buscó por última vez. */
+    private var searchedKey: String? = null
+
     /**
      * La sección llegó vacía (o el servidor rechazó la lista). Si con la identificación y el servidor actuales no
      * llega nada en ninguna sección, se prueban otras identificaciones (primero la de Facst Play TV) y los otros
@@ -352,9 +359,12 @@ class Repository(
         val c = credentials ?: return@withLock false
         val current = Config.userAgent
         val setupKey = "${c.server}|${c.username}|$current"
+        // Las otras secciones llegaron vacías por lo mismo: ya se buscó en esta vuelta, no se repite.
+        if (searchedKey == "$setupKey#$searchRound") return@withLock false
         // Si hace poco se buscó sin suerte, no se repite cada vez que se abre la app (sí al pulsar Reintentar).
         val failedAt = if (networkPrefs.getString(KEY_RESCUE_FAILED, null) == setupKey) networkPrefs.getLong(KEY_RESCUE_FAILED_AT, 0L) else 0L
         if (!manual && System.currentTimeMillis() - failedAt < RESCUE_RETRY_MS) return@withLock false
+        searchedKey = "$setupKey#$searchRound"
         withContext(Dispatchers.IO) { searchContentSetup(kind, c, current, setupKey) }
     }
 
@@ -447,6 +457,7 @@ class Repository(
 
     /** Al pulsar Reintentar: se vuelve a buscar aunque hace poco no se haya encontrado nada. */
     fun forgetContentSearch() {
+        searchRound++
         networkPrefs.edit().remove(KEY_RESCUE_FAILED).remove(KEY_RESCUE_FAILED_AT).apply()
     }
 
