@@ -100,8 +100,23 @@ class LivePreview(private val context: Context) {
         }
     }
 
+    /** Identificación con la que se armó el reproductor: si cambia, se arma uno nuevo. */
+    private var builtWithAgent: String? = null
+
     fun play(channel: LiveChannel, url: String) {
+        val current = player
+        if (current != null && builtWithAgent == Config.USER_AGENT) {
+            // Otro canal con el mismo reproductor: soltarlo y armar otro detenía la pantalla un momento (se esperan
+            // los decodificadores), así que solo se cambia lo que se está viendo y la vista previa cambia más rápido.
+            current.setMediaItem(MediaItem.fromUri(url))
+            current.prepare()
+            current.playWhenReady = true
+            this.channel = channel
+            failed = false
+            return
+        }
         release()
+        builtWithAgent = Config.USER_AGENT
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(Config.USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
