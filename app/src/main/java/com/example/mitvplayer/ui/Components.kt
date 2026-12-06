@@ -503,8 +503,11 @@ fun ChannelLogo(icon: String?, name: String, size: Dp = 48.dp) {
         if (icon == null) {
             Text(text = name.take(1).uppercase(), color = TextSecondary)
         } else {
+            // Sin fundido: en la lista de canales aparecen muchos logos a la vez al bajar.
+            val context = LocalContext.current
+            val request = remember(icon) { ImageRequest.Builder(context).data(icon).crossfade(false).build() }
             AsyncImage(
-                model = icon,
+                model = request,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
