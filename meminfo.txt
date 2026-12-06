@@ -1,0 +1,51 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 423652 Realtime: 423652
+
+** MEMINFO in pid 9985 [com.redmaxplus.tv] **
+                   Pss  Private  Private     Swap      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    92230    92160        0        0    94600   147480    89916    53397
+  Dalvik Heap    67753    67616        0        0    71832    80259    55683    24576
+ Dalvik Other     3575     3308        0        0     4628                           
+        Stack     1192     1192        0        0     1204                           
+       Ashmem        2        0        0        0        8                           
+    Other dev       16        0       16        0      232                           
+     .so mmap     3235      212       12        0    44364                           
+    .jar mmap     1970        0      388        0    26080                           
+    .apk mmap      650        0        0        0    23576                           
+    .ttf mmap      530        0      196        0     1288                           
+    .dex mmap     5089        4     5084        0     5164                           
+    .oat mmap      846        0        0        0    15008                           
+    .art mmap     1592      948        0        0    19968                           
+   Other mmap      378       36      100        0     2944                           
+      Unknown      391      376        0        0      876                           
+        TOTAL   179449   165852     5796        0   179449   227739   145599    77973
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:    68564                          91800
+         Native Heap:    92160                          94600
+                Code:     5896                         116040
+               Stack:     1192                           1204
+            Graphics:        0                              0
+       Private Other:     3836
+              System:     7801
+             Unknown:                                    8128
+ 
+           TOTAL PSS:   179449            TOTAL RSS:   311772      TOTAL SWAP (KB):        0
+ 
+ Objects
+               Views:        8         ViewRootImpl:        1
+         AppContexts:        5           Activities:        1
+              Assets:       12        AssetManagers:        0
+       Local Binders:       18        Proxy Binders:       33
+       Parcel memory:        7         Parcel count:       29
+    Death Recipients:        0      OpenSSL Sockets:        0
+            WebViews:        0
+ 
+ SQL
+         MEMORY_USED:        0
+  PAGECACHE_OVERFLOW:        0          MALLOC_SIZE:        0
+ 

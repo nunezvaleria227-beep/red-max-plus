@@ -1,0 +1,178 @@
+{
+ "navs": [
+  {
+   "seccion": "movies",
+   "ms": 11097,
+   "peor_trabon_ms": 547
+  },
+  {
+   "seccion": "live",
+   "ms": 258,
+   "peor_trabon_ms": 138
+  },
+  {
+   "seccion": "movies",
+   "ms": 165,
+   "peor_trabon_ms": 107
+  },
+  {
+   "seccion": "series",
+   "ms": 229,
+   "peor_trabon_ms": 150
+  },
+  {
+   "seccion": "live",
+   "ms": 130,
+   "peor_trabon_ms": 0
+  },
+  {
+   "seccion": "movies",
+   "ms": 198,
+   "peor_trabon_ms": 110
+  },
+  {
+   "seccion": "series",
+   "ms": 181,
+   "peor_trabon_ms": 137
+  },
+  {
+   "seccion": "live",
+   "ms": 180,
+   "peor_trabon_ms": 107
+  },
+  {
+   "seccion": "movies",
+   "ms": 130,
+   "peor_trabon_ms": 0
+  },
+  {
+   "seccion": "series",
+   "ms": 133,
+   "peor_trabon_ms": 0
+  },
+  {
+   "seccion": "movies",
+   "ms": 139,
+   "peor_trabon_ms": 0
+  },
+  {
+   "seccion": "series",
+   "ms": 194,
+   "peor_trabon_ms": 126
+  },
+  {
+   "seccion": "live",
+   "ms": 134,
+   "peor_trabon_ms": 0
+  },
+  {
+   "seccion": "live",
+   "ms": 163,
+   "peor_trabon_ms": 0
+  },
+  {
+   "seccion": "movies",
+   "ms": 476,
+   "peor_trabon_ms": 317
+  },
+  {
+   "seccion": "live",
+   "ms": 241,
+   "peor_trabon_ms": 134
+  },
+  {
+   "seccion": "live",
+   "ms": 326,
+   "peor_trabon_ms": 205
+  }
+ ],
+ "moves": [
+  {
+   "seccion": "live",
+   "accion": "cambiar categorías",
+   "trabones": 0,
+   "peor_ms": 0,
+   "total_ms": 0
+  },
+  {
+   "seccion": "live",
+   "accion": "bajar por la lista",
+   "trabones": 4,
+   "peor_ms": 123,
+   "total_ms": 434
+  },
+  {
+   "seccion": "movies",
+   "accion": "cambiar categorías",
+   "trabones": 2,
+   "peor_ms": 129,
+   "total_ms": 243
+  },
+  {
+   "seccion": "movies",
+   "accion": "bajar por la lista",
+   "trabones": 13,
+   "peor_ms": 170,
+   "total_ms": 1661
+  },
+  {
+   "seccion": "series",
+   "accion": "cambiar categorías",
+   "trabones": 2,
+   "peor_ms": 163,
+   "total_ms": 307
+  },
+  {
+   "seccion": "series",
+   "accion": "bajar por la lista",
+   "trabones": 8,
+   "peor_ms": 194,
+   "total_ms": 1077
+  },
+  {
+   "seccion": "live",
+   "accion": "cambiar categorías",
+   "trabones": 5,
+   "peor_ms": 223,
+   "total_ms": 811
+  },
+  {
+   "seccion": "live",
+   "accion": "bajar por la lista",
+   "trabones": 0,
+   "peor_ms": 0,
+   "total_ms": 0
+  },
+  {
+   "seccion": "movies",
+   "accion": "cambiar categorías",
+   "trabones": 4,
+   "peor_ms": 143,
+   "total_ms": 479
+  },
+  {
+   "seccion": "movies",
+   "accion": "bajar por la lista",
+   "trabones": 0,
+   "peor_ms": 0,
+   "total_ms": 0
+  },
+  {
+   "seccion": "series",
+   "accion": "cambiar categorías",
+   "trabones": 3,
+   "peor_ms": 186,
+   "total_ms": 461
+  },
+  {
+   "seccion": "series",
+   "accion": "bajar por la lista",
+   "trabones": 0,
+   "peor_ms": 0,
+   "total_ms": 0
+  }
+ ],
+ "crashes": 0,
+ "anrs": 0,
+ "fails": 1
+}
