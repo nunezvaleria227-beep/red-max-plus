@@ -20,4 +20,21 @@ object FastStart {
             2_500 // para seguir después de quedarse sin datos
         )
         .build()
+
+    /**
+     * Películas y capítulos: no se cambian a cada rato como los canales, así que conviene guardar más por adelantado
+     * para que no se detengan cuando el internet baja un momento. Empieza con 2 segundos guardados, junta hasta
+     * 2 minutos (o 64 MB, para no llenar la memoria de los Fire TV sencillos) y, si se queda sin datos, espera a
+     * tener 5 segundos antes de seguir para no volver a pararse en seguida.
+     */
+    fun vodLoadControl(): LoadControl = DefaultLoadControl.Builder()
+        .setBufferDurationsMs(
+            30_000, // mínimo que se intenta tener guardado
+            120_000, // máximo
+            2_000, // para empezar a reproducir
+            5_000 // para seguir después de quedarse sin datos
+        )
+        .setTargetBufferBytes(64 * 1024 * 1024)
+        .setPrioritizeTimeOverSizeThresholds(false)
+        .build()
 }

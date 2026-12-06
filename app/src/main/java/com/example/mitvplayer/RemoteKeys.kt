@@ -14,6 +14,11 @@ import android.view.MotionEvent
  * El control del Fire TV no cambia en nada.
  */
 object RemoteKeys {
+    /** Flechas de la cruceta. */
+    fun isArrow(code: Int): Boolean =
+        code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN ||
+            code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
+
     fun translate(event: KeyEvent): KeyEvent {
         val code = when (event.keyCode) {
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_SELECT -> KeyEvent.KEYCODE_DPAD_CENTER

@@ -47,8 +47,22 @@ class MainActivity : ComponentActivity() {
     private val viewModel: AppViewModel by viewModels()
 
     // Controles universales, de la tele, teclados y mandos: sus teclas se cambian por las del control del Fire TV.
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-        super.dispatchKeyEvent(RemoteKeys.translate(event))
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val key = RemoteKeys.translate(event)
+        // Flecha sostenida: si el aparato todavía no dibuja el movimiento anterior, la repetición se salta. Así el
+        // foco avanza al ritmo que la tele alcanza a mostrar y se detiene en cuanto se suelta la tecla (sin seguir
+        // moviéndose solo por las repeticiones atrasadas). Un toque normal nunca se salta.
+        if (key.action == android.view.KeyEvent.ACTION_DOWN && key.repeatCount > 0 && RemoteKeys.isArrow(key.keyCode)) {
+            if (moveFramePending) return true
+            moveFramePending = true
+            android.view.Choreographer.getInstance().postFrameCallback(moveFrameDone)
+        }
+        return super.dispatchKeyEvent(key)
+    }
+
+    /** Hay un movimiento con la flecha sostenida que todavía no se dibuja. */
+    private var moveFramePending = false
+    private val moveFrameDone = android.view.Choreographer.FrameCallback { moveFramePending = false }
 
     // Mandos que mandan la cruceta como palanca: se convierte en flechas.
     override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {

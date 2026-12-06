@@ -52,6 +52,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -59,6 +60,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -70,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.mitvplayer.R
 
 /**
@@ -91,7 +94,8 @@ fun FocusCard(
     content: @Composable BoxScope.(focused: Boolean) -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) scaleOnFocus else 1f, label = "focusScale")
+    // La escala se aplica al dibujar: la animación no vuelve a armar la tarjeta en cada cuadro.
+    val scale = animateFloatAsState(if (focused) scaleOnFocus else 1f, label = "focusScale")
     val borderColor = when {
         focused -> FocusRingColor
         selected -> AccentColor.copy(alpha = 0.75f)
@@ -105,10 +109,14 @@ fun FocusCard(
     Box(
         modifier = modifier
             .onFocusChanged { focused = it.isFocused }
-            .scale(scale)
-            .clip(shape)
-            .background(if (focused) focusedBackground else background, shape)
-            .border(borderWidth, borderColor, shape)
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+                this.shape = shape
+                clip = true
+            }
+            .background(if (focused) focusedBackground else background)
+            .then(if (borderWidth > 0.dp) Modifier.border(borderWidth, borderColor, shape) else Modifier)
             .onKeyEvent { event ->
                 if (onLongClick != null && event.type == KeyEventType.KeyDown && event.key == Key.Menu) {
                     onLongClick()
@@ -117,7 +125,13 @@ fun FocusCard(
                     false
                 }
             }
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            // Sin la onda (ripple) encima: el foco ya se ve con el borde y el tamaño, y cada tarjeta pesa menos.
+            .combinedClickable(
+                interactionSource = null,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
     ) {
         content(focused)
     }
@@ -366,22 +380,32 @@ fun OptionsDialog(
 
 // ---------------------------------------------------------------- imágenes
 
+/**
+ * Póster. La inicial del título solo se dibuja si no hay imagen o no cargó (debajo de cada póster costaba en
+ * cada cuadro al moverse por la lista), y la imagen aparece sin fundido: con muchos pósters a la vez, los fundidos
+ * hacían redibujar toda la pantalla mientras se baja.
+ */
 @Composable
 fun PosterImage(url: String?, title: String, modifier: Modifier = Modifier) {
+    var failed by remember(url) { mutableStateOf(url == null) }
     Box(
         modifier = modifier.background(Color(0xFF1C1C20)),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = title.take(1).uppercase(),
-            style = MaterialTheme.typography.displaySmall,
-            color = TextSecondary
-        )
-        if (url != null) {
+        if (failed) {
+            Text(
+                text = title.take(1).uppercase(),
+                style = MaterialTheme.typography.displaySmall,
+                color = TextSecondary
+            )
+        } else {
+            val context = LocalContext.current
+            val request = remember(url) { ImageRequest.Builder(context).data(url).crossfade(false).build() }
             AsyncImage(
-                model = url,
+                model = request,
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
+                onError = { failed = true },
                 modifier = Modifier.fillMaxSize()
             )
         }

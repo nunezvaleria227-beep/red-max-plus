@@ -11,6 +11,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -88,29 +90,34 @@ fun AppBackground(
     dim: Float = 0.30f,
     content: @Composable BoxScope.() -> Unit
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(BackgroundColor)
-    ) {
-        Image(
-            bitmap = rememberArt(art),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
+    Box(modifier = modifier.fillMaxSize()) {
+        // El fondo (color, imagen y oscurecido) se pinta una sola vez en su propia capa y después solo se copia:
+        // al moverse por las listas cada cuadro dibuja una capa en vez de tres, y se nota en los Fire TV sencillos.
         Box(
             Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            SidebarColor.copy(alpha = dim * 0.7f),
-                            SidebarColor.copy(alpha = dim)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .background(BackgroundColor)
+        ) {
+            Image(
+                bitmap = rememberArt(art),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                SidebarColor.copy(alpha = dim * 0.7f),
+                                SidebarColor.copy(alpha = dim)
+                            )
                         )
                     )
-                )
-        )
+            )
+        }
         content()
     }
 }
